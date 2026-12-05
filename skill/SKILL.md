@@ -145,6 +145,27 @@ A função `Mensagem` é a vítima mais comum desse erro.
 16. **Nunca escreva `@` dentro do texto de um comentário `@ ... @`:** o segundo `@` fecha o comentário e o
     resto da linha vira código (ex.: `@ conecta em usuario@host @` quebra a regra). Comentário que precisa
     citar e-mail, URL `usuario@host` ou `@Author` vai em `/* ... */`.
+17. **Barra invertida dentro de texto entre aspas é escrita dobrada (`\\`)** `[campo — 05/12/2026]`: a `\` é
+    caractere de escape no literal. `"\CUSREP_"` não compila (*"Erro na pontuação, falta ';'"*, apontado na
+    linha SEGUINTE). Caminho UNC: `"\\\\servidor\\pasta\\"`; separador: `vaPasta + "\\" + vaNome`. Valor lido do
+    banco ou de parâmetro já vem com a barra simples: não dobre.
+18. **Cursor `SQL_*` sempre com `SQL_UsarAbrangencia(cursor, 0)` logo depois do `SQL_UsarSqlSenior2(cursor, 0)`**
+    `[campo — 05/12/2026]`: em importador e em processo automático, sem isso a regra para com *"Não é suportado o
+    uso de abrangência de usuário com SQL nativo"*. Ponha nos dois casos, mesmo em regra de tela: não custa nada.
+19. **Chave sequencial em regra de importador: `RetornarSequencialBaseadoChave`, não `MAX + 1`**
+    `[campo — 05/12/2026]`: o importador só confirma as linhas no fim, e o `SELECT MAX(...)` pelo cursor `SQL_*` não
+    enxerga as linhas anteriores do mesmo arquivo (cursor nativo não foi testado). Todas pegam o mesmo número e, da 2ª em diante,
+    dá *"Violação de chave"*. `RetornarSequencialBaseadoChave("USU_TTAB", vaChave, vnSeq);` ignora a transação aberta
+    e devolve um número novo a cada chamada (os números gastos em tentativas com erro não voltam, e isso é normal).
+    Se a violação continuar com números diferentes, confira a PK real da tabela (`USER_CONS_COLUMNS`): campo de
+    chave renomeado na ferramenta de tabelas de usuário pode sair da PK.
+20. **`AlfaParaDecimal` com texto vazio dá erro** `[campo — 05/12/2026]` (*"'' is not a valid floating point
+    value"*), em vez de devolver 0 (trate `AlfaParaInt` do mesmo jeito, por segurança). Em campo de arquivo que pode vir vazio, converta só se
+    `TamanhoAlfa(campo, vnTam)` der `vnTam > 0`; senão deixe a variável em 0.
+21. **Arquivo texto com várias linhas: `Gravarnl(vnArq, vaLinha)`, não `GravarNLEOL(vnArq, vaLinha, 0)`**
+    `[campo — 05/12/2026]`: `GravarNLEOL(..., 0)` grava o texto **sem** quebrar a linha (as linhas saem coladas);
+    `Gravarnl` grava a linha com CRLF. Abertura: `vnArq = Abrir(vaNomArq, Gravarnl);` e no fim `Fechar(vnArq);`.
+    Nenhuma das três está no `functions.json`, mas são usadas em produção.
 
 ## 🏷️ Nomenclatura de variáveis
 
@@ -277,7 +298,7 @@ Mantenha este SKILL.md como guia rápido; abra o arquivo de referência quando p
 
 ## 📐 Padrões seguros (há snippets prontos em `snippets/lspt-snippets.json`)
 
-- **Cursor SQL (recomendado):** `SQL_Criar` → `SQL_UsarSqlSenior2` → `SQL_DefinirComando`
+- **Cursor SQL (recomendado):** `SQL_Criar` → `SQL_UsarSqlSenior2` → `SQL_UsarAbrangencia(c, 0)` (Limitação 18) → `SQL_DefinirComando`
   → `SQL_AbrirCursor` → loop `Enquanto (SQL_EOF(...) = 0)` com `SQL_RetornarAlfa/Inteiro/...`
   → `SQL_Proximo` → `SQL_FecharCursor` → `SQL_Destruir`.
   ⚠️ O linter avisa se `SQL_AbrirCursor` for usado sem `SQL_FecharCursor`/`SQL_Destruir`.
